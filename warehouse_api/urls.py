@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import DatabaseError, connection
 from django.urls import include, path
 from django.views.decorators.cache import never_cache
@@ -25,3 +26,6 @@ urlpatterns = [
     path("api/health/", health, name="health"),
     path("api/", include("warehouse.urls")),
 ]
+
+if settings.PRODUCTION:
+    urlpatterns += [path("", include("warehouse_api.frontend"))]

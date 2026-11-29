@@ -63,7 +63,7 @@ Create a Python **Web Service** from `MohammadTareeq/warehouse-management-api` o
 
 | Render field | Value |
 | --- | --- |
-| Build Command | `python -m pip install -r requirements-production.txt` |
+| Build Command | `bash scripts/build-render.sh` |
 | Start Command | `bash scripts/start-render.sh` |
 
 Set custom variables under the service's **Environment → Environment Variables**. Add each secret to the API service only. Render supplies the two platform variables automatically. [Render environment settings](https://render.com/docs/configure-environment-variables)
@@ -71,6 +71,7 @@ Set custom variables under the service's **Environment → Environment Variables
 | Variable | Purpose | Sensitive | Supply |
 | --- | --- | --- | --- |
 | `PYTHON_VERSION` | Pins the Python runtime | No | `3.14.10` |
+| `NODE_VERSION` | Optional Render override for the committed `.node-version` | No | Leave unset or match `22.22.0`. |
 | `DJANGO_SECRET_KEY` | Stable key used for signed authentication state | Yes | A new random value of at least 50 characters. Keep it across deploys. |
 | `DATABASE_URL` | Pooled Neon URL for API requests | Yes | Copy `DATABASE_URL` privately from the API's ignored `.env.local`. |
 | `DATABASE_URL_UNPOOLED` | Direct Neon URL for schema migrations | Yes | Copy `DATABASE_URL_UNPOOLED` privately from the same file. |
@@ -82,6 +83,10 @@ Set custom variables under the service's **Environment → Environment Variables
 The start script enables hosted settings, runs Django's deployment check, applies pending migrations using the direct connection, and then starts one Gunicorn worker with four threads on `0.0.0.0:$PORT`. A check or migration error prevents Gunicorn from starting. Render Free supports this start command and reserves the separate pre-deploy command for paid services. Startup runs migrations once before the worker starts and never seeds accounts or resets records. Keep schema changes compatible with the previous release while Render switches instances. [Render deploys and pre-deploy limits](https://render.com/docs/deploys)
 
 Hosted settings keep debug disabled, require matching pooled and direct Neon endpoints, and verify TLS certificates and hostnames. `SQLITE_PATH` is reserved for local use. Render terminates public HTTPS and supplies `X-Forwarded-Proto`. Django redirects other HTTP paths and leaves the exact internal health probe path available to check the database. Session and CSRF cookies use Secure, HttpOnly and SameSite=Lax. Responses deny framing. HSTS is enabled for the service hostname for one day. The shared-platform host policy leaves subdomain HSTS and preload disabled, so Django's deployment check reports `security.W005` and `security.W021`. SQLite and the evaluator commands use their original local settings. [Render TLS routing](https://render.com/docs/web-services#connect-to-your-web-service) · [Django HTTPS settings](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header)
+
+The build script fetches the full UI commit pinned in `scripts/build-render.sh` from the separate public UI repository, installs the committed lockfile with `npm ci`, and writes the production bundle to ignored `dist/`. npm and Vite run with a restricted environment that omits application credentials. Render's native Python build environment includes Node and npm. The script checks Node against `.node-version` and a failed checkout or build fails the deployment. Building the frontend uses pipeline minutes. The running instance serves built files through Django and Gunicorn. [Render native runtimes](https://render.com/docs/native-runtimes) · [Render build pipeline](https://render.com/docs/build-pipeline)
+
+In hosted mode, Django sends the React HTML for `/`, `/login`, `/warehouse`, `/shuttle`, `/dashboard` and `/users`. HTML uses `no-store` so it points to the current release's files. Fingerprinted Vite files are immutable for one year, and the login image is cached for one hour. Unknown paths and missing assets return HTTP 404. The `/api/` namespace stays with Django, including API errors. The browser uses relative API requests and the same origin for cookies and CSRF. HTML responses report the release commits in `X-Warehouse-UI-Commit` and `X-Warehouse-API-Commit`. The latter uses Render's `RENDER_GIT_COMMIT`. To deploy a new UI release, update the UI SHA in the backend build script and redeploy the API service.
 
 ## Backend verification
 

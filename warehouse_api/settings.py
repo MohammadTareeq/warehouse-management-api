@@ -10,6 +10,7 @@ from .database import database_settings
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PRODUCTION = os.environ.get("WAREHOUSE_PRODUCTION") == "1" or os.environ.get("RENDER") == "true"
+RENDER_GIT_COMMIT = os.environ.get("RENDER_GIT_COMMIT", "")
 
 SESSION_COOKIE_SECURE = PRODUCTION or os.environ.get("DJANGO_SECURE_COOKIES") == "1"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
