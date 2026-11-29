@@ -1,0 +1,4 @@
+{
+  "setup_commands": ["python manage.py seed_demo"],
+  "ready_path": "/api/health/"
+}
