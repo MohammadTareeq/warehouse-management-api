@@ -61,6 +61,6 @@ python manage.py test --noinput -v 2
 
 Use the virtual environment's Python when running these commands. The tests cover login and CSRF, role permissions, user administration and session revocation, validation, conflicting writes, rollback, file-backed persistence across processes, history, and repeatable seeding.
 
-Use a separate `SQLITE_PATH` and separate disposable credentials when rehearsing the evaluator. The previous Phase 3 run passed all 21 backend tests with no skips.
+Use a separate `SQLITE_PATH` and separate disposable credentials when rehearsing the evaluator. Phase 5 recorded 22 passing tests with zero failures and skips. Repeat seeding and a running API restart were checked with a separate SQLite file.
 
-The backend uses Django and Django REST Framework with the dependencies pinned in `requirements.txt`. [Django](https://www.djangoproject.com/) · [Django REST Framework](https://www.django-rest-framework.org/)
+The backend pins Django 5.2.19 and Django REST Framework 3.18.3 in `requirements.txt`. The DRF pin includes the upstream security fixes identified during Phase 5. [Django](https://www.djangoproject.com/) · [DRF release notes](https://www.django-rest-framework.org/community/release-notes/#318x-series)

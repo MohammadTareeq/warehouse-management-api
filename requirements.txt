@@ -1,5 +1,5 @@
 Django==5.2.19
-djangorestframework==3.17.2
+djangorestframework==3.18.3
 asgiref==3.13.0
 sqlparse==0.6.1
 tzdata==2026.6; sys_platform == "win32"
