@@ -57,6 +57,32 @@ For PostgreSQL integration tests, use a dedicated QA PostgreSQL project and set 
 
 The stock transaction uses a row lock on PostgreSQL and an immediate write transaction on SQLite. HTTP TLS termination and cookie forwarding are deployment checks. Run `python manage.py check --deploy` with the intended hosted configuration before exposing the service. [Neon connection pooling](https://neon.com/docs/connect/connection-pooling) · [Neon TLS guidance](https://neon.com/docs/connect/connect-securely)
 
+## Render backend deployment
+
+Create a Python **Web Service** from `MohammadTareeq/warehouse-management-api` on `main`, with the root directory left blank. Choose **Singapore**, the **Free** instance, and `/api/health/` for the health check path. Use the service's free `onrender.com` domain. [Render web services](https://render.com/docs/web-services) · [Render health checks](https://render.com/docs/health-checks)
+
+| Render field | Value |
+| --- | --- |
+| Build Command | `python -m pip install -r requirements-production.txt` |
+| Start Command | `bash scripts/start-render.sh` |
+
+Set custom variables under the service's **Environment → Environment Variables**. Add each secret to the API service only. Render supplies the two platform variables automatically. [Render environment settings](https://render.com/docs/configure-environment-variables)
+
+| Variable | Purpose | Sensitive | Supply |
+| --- | --- | --- | --- |
+| `PYTHON_VERSION` | Pins the Python runtime | No | `3.14.10` |
+| `DJANGO_SECRET_KEY` | Stable key used for signed authentication state | Yes | A new random value of at least 50 characters. Keep it across deploys. |
+| `DATABASE_URL` | Pooled Neon URL for API requests | Yes | Copy `DATABASE_URL` privately from the API's ignored `.env.local`. |
+| `DATABASE_URL_UNPOOLED` | Direct Neon URL for schema migrations | Yes | Copy `DATABASE_URL_UNPOOLED` privately from the same file. |
+| `RENDER_EXTERNAL_HOSTNAME` | Exact API host used by default for `ALLOWED_HOSTS` | No | Render supplies it. |
+| `PORT` | Port assigned to the web service | No | Render supplies it. |
+| `DJANGO_ALLOWED_HOSTS` | Optional exact comma-separated hostnames to override the Render default | No | Leave unset for the default `onrender.com` host. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Optional exact HTTPS origins for an explicitly configured proxy | No | Leave unset for this deployment. |
+
+The start script enables hosted settings, runs Django's deployment check, applies pending migrations using the direct connection, and then starts one Gunicorn worker with four threads on `0.0.0.0:$PORT`. A check or migration error prevents Gunicorn from starting. Render Free supports this start command and reserves the separate pre-deploy command for paid services. Startup runs migrations once before the worker starts and never seeds accounts or resets records. Keep schema changes compatible with the previous release while Render switches instances. [Render deploys and pre-deploy limits](https://render.com/docs/deploys)
+
+Hosted settings keep debug disabled, require matching pooled and direct Neon endpoints, and verify TLS certificates and hostnames. `SQLITE_PATH` is reserved for local use. Render terminates public HTTPS and supplies `X-Forwarded-Proto`. Django redirects other HTTP paths and leaves the exact internal health probe path available to check the database. Session and CSRF cookies use Secure, HttpOnly and SameSite=Lax. Responses deny framing. HSTS is enabled for the service hostname for one day. The shared-platform host policy leaves subdomain HSTS and preload disabled, so Django's deployment check reports `security.W005` and `security.W021`. SQLite and the evaluator commands use their original local settings. [Render TLS routing](https://render.com/docs/web-services#connect-to-your-web-service) · [Django HTTPS settings](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header)
+
 ## Backend verification
 
 ```sh

@@ -1,7 +1,10 @@
 from django.core.exceptions import ImproperlyConfigured
 
 
-def database_settings(base_dir, environment):
+def database_settings(base_dir, environment, *, production=False):
+    if production:
+        return production_database_settings(environment)
+
     sqlite_path = environment.get("SQLITE_PATH")
     database_url = environment.get("DATABASE_URL")
     database_name = environment.get("POSTGRES_DB")
@@ -39,6 +42,30 @@ def verified_tls_options():
     except ImportError:
         raise ImproperlyConfigured("Install requirements-postgres.txt for PostgreSQL TLS support.") from None
     return {"sslmode": "verify-full", "sslrootcert": where(), "connect_timeout": 10}
+
+
+def production_database_settings(environment):
+    if environment.get("SQLITE_PATH"):
+        raise ImproperlyConfigured("Remove SQLITE_PATH from the hosted service.")
+    pooled_url = environment.get("DATABASE_URL")
+    direct_url = environment.get("DATABASE_URL_UNPOOLED")
+    if not (pooled_url and direct_url):
+        raise ImproperlyConfigured("Set DATABASE_URL and DATABASE_URL_UNPOOLED in the hosted environment.")
+
+    pooled = hosted_postgres_settings(pooled_url)
+    direct = hosted_postgres_settings(direct_url)
+    direct_host = direct["HOST"].lower()
+    pooled_host = pooled["HOST"].lower()
+    if (
+        not direct_host.endswith(".neon.tech")
+        or "-pooler." in direct_host
+        or pooled_host != direct_host.replace(".", "-pooler.", 1)
+        or pooled["NAME"] != direct["NAME"]
+        or (pooled["PORT"] or "5432") != (direct["PORT"] or "5432")
+    ):
+        raise ImproperlyConfigured("The pooled and unpooled URLs must point to the same Neon database.")
+
+    return direct if environment.get("WAREHOUSE_MIGRATION_CONNECTION") == "1" else pooled
 
 
 def hosted_postgres_settings(database_url):
