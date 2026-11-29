@@ -4,6 +4,8 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
 
+from .database import database_settings
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -39,24 +41,8 @@ MIDDLEWARE = [
 ROOT_URLCONF = "warehouse_api.urls"
 WSGI_APPLICATION = "warehouse_api.wsgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": os.environ.get("SQLITE_PATH") or BASE_DIR / "db.sqlite3",
-        "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 5},
-    }
-}
-
-if not os.environ.get("SQLITE_PATH") and os.environ.get("POSTGRES_DB"):
-    DATABASES["default"] = {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ["POSTGRES_DB"],
-        "USER": os.environ.get("POSTGRES_USER", ""),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
-        "HOST": os.environ.get("POSTGRES_HOST", ""),
-        "PORT": os.environ.get("POSTGRES_PORT", ""),
-        "OPTIONS": {"sslmode": os.environ.get("POSTGRES_SSLMODE", "prefer")},
-    }
+DATABASES = {"default": database_settings(BASE_DIR, os.environ)}
+TEST_RUNNER = "warehouse_api.test_runner.WarehouseTestRunner"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],

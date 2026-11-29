@@ -38,6 +38,7 @@ The seed command owns three demo accounts. Rerunning it updates their supplied c
 | Environment variable | Purpose |
 | --- | --- |
 | `SQLITE_PATH` | SQLite database file path. Defaults to `db.sqlite3` at the repository root. Use a `.sqlite3` extension for a local file within the checkout so Git ignores it. |
+| `DATABASE_URL` | Private PostgreSQL connection URL. Used when `SQLITE_PATH` is unset. |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames. Defaults to `127.0.0.1`, `localhost` and `[::1]`. |
 | `DJANGO_DEBUG` | Set to `1` for local debug output. Defaults to off. |
 | `DJANGO_SECRET_KEY` | Django signing key. With no value, local Django generates a key per process and a restart requires signing in again. Set a stable, private value for multiple workers, persistent sessions across restarts, or HTTPS. |
@@ -46,9 +47,15 @@ The seed command owns three demo accounts. Rerunning it updates their supplied c
 
 ## PostgreSQL configuration
 
-For a separate PostgreSQL environment, install the Psycopg 3 adapter and set `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_HOST`. `POSTGRES_PORT` and `POSTGRES_SSLMODE` are optional. Set the SSL mode according to the provider. `SQLITE_PATH` takes precedence for evaluation.
+SQLite remains the default. A nonempty `SQLITE_PATH` takes precedence even when PostgreSQL is configured in the environment. The evaluator continues to install `requirements.txt`.
 
-The stock transaction uses a row lock on PostgreSQL and an immediate write transaction on SQLite. Evaluation uses SQLite. Hosted PostgreSQL migrations, concurrency, TLS termination, and cookie forwarding remain for deployment. Run `python manage.py check --deploy` with the intended hosted configuration before exposing the service.
+For a separate PostgreSQL environment, install the pinned adapter and certificate bundle using `python -m pip install -r requirements-postgres.txt`. Set `DATABASE_URL` through private process or hosting settings and leave `SQLITE_PATH` unset in that environment. The application verifies the server certificate and hostname with `sslmode=verify-full` and the bundled CA roots. It keeps a supplied `channel_binding` parameter.
+
+Use the Neon direct URL to run `python manage.py migrate --noinput` and deliberate demo setup. Use the pooled URL for web requests. Django closes its client connection when the request finishes, and Neon reuses server connections across requests. The app disables named server-side cursors for compatibility with transaction pooling. The separate `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, and `POSTGRES_SSLMODE` settings remain available for local PostgreSQL. A remote host also requires certificate and hostname verification.
+
+For PostgreSQL integration tests, use a dedicated QA PostgreSQL project and set its direct `warehouse_qa` connection URL in an isolated process. Explicitly set `WAREHOUSE_POSTGRES_QA=1`. Django creates its separate `test_warehouse_qa` database on that project. The test runner rejects demo database configurations before running the suite. Use `SQLITE_PATH` for regular evaluator tests.
+
+The stock transaction uses a row lock on PostgreSQL and an immediate write transaction on SQLite. HTTP TLS termination and cookie forwarding are deployment checks. Run `python manage.py check --deploy` with the intended hosted configuration before exposing the service. [Neon connection pooling](https://neon.com/docs/connect/connection-pooling) · [Neon TLS guidance](https://neon.com/docs/connect/connect-securely)
 
 ## Backend verification
 
