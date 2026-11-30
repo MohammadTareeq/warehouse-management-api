@@ -2,7 +2,7 @@
 
 Django REST Framework backend for the Warehouse Management System. It provides session login, role-based access, user administration, warehouse and shuttle reads, stock operations, and occupancy reporting.
 
-Use the [API contract](API.md) for frontend work and the [design notes](../warehouse-management-ui/DESIGN.md) for the business rules and trade-offs.
+Use the [API contract](API.md) for frontend work and the [design notes](https://github.com/MohammadTareeq/warehouse-management-ui/blob/main/DESIGN.md) for the business rules and trade-offs.
 
 ## Local setup
 
@@ -33,25 +33,35 @@ On Linux or macOS, use `.venv/bin/python` for the same commands. With the virtua
 
 Once the server starts, `GET http://127.0.0.1:8000/api/health/` should return `{"status":"ok"}`. The evaluator runs `seed_demo` after migrations and uses that readiness route.
 
-The seed command owns three demo accounts. Rerunning it updates their supplied credentials and roles and reactivates them when needed. It refuses to take over an unrelated username. It inserts sample stock and history only when both are empty, and it preserves stock, movement history, and existing shuttle values on later runs. The hosted demo usernames will be `demo_admin`, `demo_auditor`, and `demo_technician`.
+The seed command owns three evaluation accounts. Rerunning it updates their supplied credentials and roles and reactivates them when needed. It refuses to take over an unrelated username. It inserts sample stock and history only when both are empty, and it preserves stock, movement history, and existing shuttle values on later runs.
+
+The [hosted demo](https://warehouse-management-api-jfe2.onrender.com/login) has three accounts already provisioned.
+
+| Role | Username |
+| --- | --- |
+| Admin | `demo_admin` |
+| Auditor | `demo_auditor` |
+| Technician | `demo_technician` |
+
+One inactive synthetic QA account is retained because deleting it would remove its role-membership record. A stored session also references the account. The account has no usable password.
 
 | Environment variable | Purpose |
 | --- | --- |
-| `SQLITE_PATH` | SQLite database file path. Defaults to `db.sqlite3` at the repository root. Use a `.sqlite3` extension for a local file within the checkout so Git ignores it. |
-| `DATABASE_URL` | Private PostgreSQL connection URL. Used when `SQLITE_PATH` is unset. |
-| `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames. Defaults to `127.0.0.1`, `localhost` and `[::1]`. |
-| `DJANGO_DEBUG` | Set to `1` for local debug output. Defaults to off. |
+| `SQLITE_PATH` | Local SQLite database file. SQLite defaults to `db.sqlite3` at the repository root when no database is configured. Use a `.sqlite3` extension for local files within the checkout so Git ignores them. Hosted mode rejects this setting. |
+| `DATABASE_URL` | Private PostgreSQL connection URL. Outside hosted mode, a nonempty `SQLITE_PATH` overrides it. Hosted mode requires the pooled URL alongside `DATABASE_URL_UNPOOLED`. |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames. Local defaults are `127.0.0.1`, `localhost` and `[::1]`. Render supplies the hosted default. |
+| `DJANGO_DEBUG` | Set to `1` for local debug output. Hosted mode keeps debug off. |
 | `DJANGO_SECRET_KEY` | Django signing key. With no value, local Django generates a key per process and a restart requires signing in again. Set a stable, private value for multiple workers, persistent sessions across restarts, or HTTPS. |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Optional comma-separated scheme and host origins for a trusted proxy that changes the upstream host. Same-origin local Vite requests use the default. |
 | `DJANGO_SECURE_COOKIES` | Set to `1` when serving the application over HTTPS to mark session and CSRF cookies secure. This mode requires `DJANGO_SECRET_KEY`. |
 
 ## PostgreSQL configuration
 
-SQLite remains the default. A nonempty `SQLITE_PATH` takes precedence even when PostgreSQL is configured in the environment. The evaluator continues to install `requirements.txt`.
+SQLite is the evaluator default. Set `SQLITE_PATH` to a separate file for local evaluation. Outside hosted mode this setting takes precedence over PostgreSQL settings. The evaluator installs `requirements.txt`.
 
 For a separate PostgreSQL environment, install the pinned adapter and certificate bundle using `python -m pip install -r requirements-postgres.txt`. Set `DATABASE_URL` through private process or hosting settings and leave `SQLITE_PATH` unset in that environment. The application verifies the server certificate and hostname with `sslmode=verify-full` and the bundled CA roots. It keeps a supplied `channel_binding` parameter.
 
-Use the Neon direct URL to run `python manage.py migrate --noinput` and deliberate demo setup. Use the pooled URL for web requests. Django closes its client connection when the request finishes, and Neon reuses server connections across requests. The app disables named server-side cursors for compatibility with transaction pooling. The separate `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, and `POSTGRES_SSLMODE` settings remain available for local PostgreSQL. A remote host also requires certificate and hostname verification.
+Use the Neon direct endpoint for migrations and explicit demo setup. The hosted start script selects the direct endpoint with `WAREHOUSE_MIGRATION_CONNECTION=1` for the migration command, then serves web requests through the pooler. Django closes its client connection when the request finishes, and Neon reuses server connections across requests. The app disables named server-side cursors for transaction pooling. Outside hosted mode, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, and `POSTGRES_PORT` can configure PostgreSQL without a URL. `POSTGRES_SSLMODE` applies to loopback or Unix-socket settings. Remote hosts use certificate and hostname verification.
 
 For PostgreSQL integration tests, use a dedicated QA PostgreSQL project and set its direct `warehouse_qa` connection URL in an isolated process. Explicitly set `WAREHOUSE_POSTGRES_QA=1`. Django creates its separate `test_warehouse_qa` database on that project. The test runner rejects demo database configurations before running the suite. Use `SQLITE_PATH` for regular evaluator tests.
 
@@ -59,7 +69,7 @@ The stock transaction uses a row lock on PostgreSQL and an immediate write trans
 
 ## Render backend deployment
 
-Create a Python **Web Service** from `MohammadTareeq/warehouse-management-api` on `main`, with the root directory left blank. Choose **Singapore**, the **Free** instance, and `/api/health/` for the health check path. Use the service's free `onrender.com` domain. [Render web services](https://render.com/docs/web-services) · [Render health checks](https://render.com/docs/health-checks)
+The deployment uses a Render Free Python web service on its included HTTPS hostname and Neon PostgreSQL in Singapore. The [API readiness endpoint](https://warehouse-management-api-jfe2.onrender.com/api/health/) serves a database-backed check. To reproduce the deployment, create a Python **Web Service** from `MohammadTareeq/warehouse-management-api` on `main`, leave the root directory blank, choose the **Free** instance and configure `/api/health/` as the health check path. [Render web services](https://render.com/docs/web-services) · [Render health checks](https://render.com/docs/health-checks)
 
 | Render field | Value |
 | --- | --- |
@@ -73,8 +83,8 @@ Set custom variables under the service's **Environment → Environment Variables
 | `PYTHON_VERSION` | Pins the Python runtime | No | `3.14.10` |
 | `NODE_VERSION` | Optional Render override for the committed `.node-version` | No | Leave unset or match `22.22.0`. |
 | `DJANGO_SECRET_KEY` | Stable key used for signed authentication state | Yes | A new random value of at least 50 characters. Keep it across deploys. |
-| `DATABASE_URL` | Pooled Neon URL for API requests | Yes | Copy `DATABASE_URL` privately from the API's ignored `.env.local`. |
-| `DATABASE_URL_UNPOOLED` | Direct Neon URL for schema migrations | Yes | Copy `DATABASE_URL_UNPOOLED` privately from the same file. |
+| `DATABASE_URL` | Pooled Neon URL for API requests | Yes | Set through private Render environment settings. |
+| `DATABASE_URL_UNPOOLED` | Direct Neon URL for schema migrations | Yes | Set through private Render environment settings. Use the same Neon database as the pooled URL. |
 | `RENDER_EXTERNAL_HOSTNAME` | Exact API host used by default for `ALLOWED_HOSTS` | No | Render supplies it. |
 | `PORT` | Port assigned to the web service | No | Render supplies it. |
 | `DJANGO_ALLOWED_HOSTS` | Optional exact comma-separated hostnames to override the Render default | No | Leave unset for the default `onrender.com` host. |
@@ -99,6 +109,6 @@ python manage.py test --noinput -v 2
 
 Use the virtual environment's Python when running these commands. The tests cover login and CSRF, role permissions, user administration and session revocation, validation, conflicting writes, rollback, file-backed persistence across processes, history, and repeatable seeding.
 
-Use a separate `SQLITE_PATH` and separate disposable credentials when rehearsing the evaluator. Phase 5 recorded 22 passing tests with zero failures and skips. Repeat seeding and a running API restart were checked with a separate SQLite file.
+Use a separate `SQLITE_PATH` and separate disposable credentials when rehearsing the evaluator. The final backend regression suite recorded **30 passing Django tests**, with zero failures and skips. Repeat seeding and a running API restart were checked with a separate SQLite file. [Verification evidence and commands](https://github.com/MohammadTareeq/warehouse-management-ui/blob/main/docs/verification/README.md)
 
-The backend pins Django 5.2.19 and Django REST Framework 3.18.3 in `requirements.txt`. The DRF pin includes the upstream security fixes identified during Phase 5. [Django](https://www.djangoproject.com/) · [DRF release notes](https://www.django-rest-framework.org/community/release-notes/#318x-series)
+The backend pins Django 5.2.19 and Django REST Framework 3.18.3 in `requirements.txt`. The DRF pin includes upstream security fixes identified during dependency review. [Django](https://www.djangoproject.com/) · [DRF release notes](https://www.django-rest-framework.org/community/release-notes/#318x-series)

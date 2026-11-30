@@ -1,6 +1,6 @@
 # Warehouse API contract
 
-Send JSON with `Content-Type: application/json` for requests with a body. Use the trailing slash on each URL. Browser requests use relative `/api/` paths through the Vite proxy.
+Send JSON with `Content-Type: application/json` for requests with a body. Use the trailing slash on each URL. Browser requests use relative `/api/` paths. Vite proxies them in development, and Django serves them directly from the frontend's HTTPS origin in production.
 
 ## Sessions and CSRF
 
@@ -16,7 +16,7 @@ With same-origin requests the browser includes cookies by default. Password rese
 
 | Method and path | Roles | Success response |
 | --- | --- | --- |
-| `GET /api/health/` | Public | `200` with SQLite or PostgreSQL connection status |
+| `GET /api/health/` | Public | `200` with `{"status":"ok"}` after a successful database query |
 | `GET /api/auth/csrf/` | Public | `200` with a masked CSRF token |
 | `POST /api/auth/login/` | Public with CSRF | `200` with the user and new CSRF token |
 | `GET /api/auth/me/` | All roles | `200` with the current user |
